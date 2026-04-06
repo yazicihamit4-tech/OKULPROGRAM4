@@ -578,6 +578,14 @@
         </div>
       </div>
 
+      <div class="form-group" style="margin-top:14px; background:#fffbeb; padding:12px; border-radius:12px; border:1px solid #fde68a;">
+        <label style="color:#b45309;">Manuel Toplam Ücret (İsteğe Bağlı)</label>
+        <input type="number" id="sCustomFee" placeholder="Örn: 15000">
+        <div style="font-size:11px;color:#b45309;margin-top:6px;font-weight:600;">
+          Öğrenci kursa geç başladıysa veya erken ayrılacaksa, ödemesi gereken net toplam tutarı buraya girin. Boş bırakırsanız sistem standart hesabı yapar.
+        </div>
+      </div>
+
     </div>
 
     <div class="modal-footer">
@@ -1049,8 +1057,12 @@
 
   function calcFee(tp){ return (tp==="4h") ? Number(state.pricing.fee4h) : Number(state.pricing.fee2h); }
   function getStudentFee(s){
+    // Eğer manuel özel bir ücret girildiyse, diğer kuralları ezip doğrudan onu döndür
+    if (s.customFee !== undefined && s.customFee !== null && s.customFee !== "") {
+      return Number(s.customFee);
+    }
     // feePolicy: full | half | free
-    const base = (s.customFee !== undefined) ? Number(s.customFee) : calcFee(s.timePref);
+    const base = calcFee(s.timePref);
     const fp = (s.feePolicy || "full");
     if(fp === "free") return 0;
     if(fp === "half") return Math.round(base * 0.5);
@@ -1308,6 +1320,7 @@
     $("sPhone").value = s.parentPhone;
     $("sTime").value = s.timePref;
     $("sFeePolicy").value = (s.feePolicy || "full");
+    if($("sCustomFee")) $("sCustomFee").value = (s.customFee !== undefined && s.customFee !== null) ? s.customFee : "";
 
     updateGroupSelects();
 
@@ -1327,6 +1340,7 @@
     $("sName").value = ""; $("sGrade").value = ""; $("sBranch").value = "";
     $("sPhone").value = ""; $("sTime").value = "";
     $("sFeePolicy").value = "full";
+    if($("sCustomFee")) $("sCustomFee").value = "";
     $("groupSelectors").style.display = "none";
     $("selSingleGroup").innerHTML = "";
     $("selFirstGroup").innerHTML = "";
@@ -1382,6 +1396,8 @@
     const phone = $("sPhone").value;
     const time = $("sTime").value;
     const feePolicy = $("sFeePolicy").value || "full";
+    let customFeeRaw = $("sCustomFee") ? $("sCustomFee").value : "";
+    let customFee = (customFeeRaw && customFeeRaw.trim() !== "") ? Number(customFeeRaw) : null;
 
     if(!name || !grade || !branch || !time) { alert("Lütfen tüm alanları doldurun."); return; }
 
@@ -1400,11 +1416,14 @@
       const s = state.students.find(x => x.id === editingId);
       s.name = name; s.grade = grade; s.branch = branch; s.parentPhone = phone;
       s.timePref = time; s.firstGroupId = g1; s.lastGroupId = g2; s.feePolicy = feePolicy;
+      if (customFee !== null) s.customFee = customFee; else delete s.customFee;
     } else {
-      state.students.push({
+      const newStudent = {
         id: uid(), name, grade, branch, parentPhone: phone, timePref: time,
         firstGroupId: g1, lastGroupId: g2, paidTL: 0, feePolicy: feePolicy
-      });
+      };
+      if (customFee !== null) newStudent.customFee = customFee;
+      state.students.push(newStudent);
     }
     saveData(); $("modalOverlay").style.display = "none"; renderTable(); renderDashboard();
   };
@@ -1606,6 +1625,11 @@
       const paid = Number(s.paidTL || 0);
       const clubs = getClubsForStudent(s);
       
+      let durum = (s.feePolicy === "half") ? "Kardeş İndirimi" : (s.feePolicy === "free" ? "Ücretsiz" : "Tam");
+      if (s.customFee !== undefined && s.customFee !== null && s.customFee !== "") {
+        durum += " (Özel Ücret)";
+      }
+
       const rowData = {
         "Ad Soyad": s.name,
         "Sınıf": s.grade + "-" + s.branch,
@@ -1615,7 +1639,7 @@
         "Tahakkuk Eden (TL)": fee,
         "Ödenen (TL)": paid,
         "Kalan (TL)": fee - paid,
-        "Durum/İndirim": (s.feePolicy === "half") ? "Kardeş İndirimi" : (s.feePolicy === "free" ? "Ücretsiz" : "Tam")
+        "Durum/İndirim": durum
       };
 
       if (s.feePolicy === "half") {
